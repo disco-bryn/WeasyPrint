@@ -14,8 +14,9 @@ import copy
 from ..css import PageType, computed_from_cascaded
 from ..formatting_structure import boxes, build
 from ..logger import PROGRESS_LOGGER
-from .absolute import absolute_layout
-from .blocks import block_container_layout, block_level_layout
+from .absolute import absolute_box_layout, absolute_layout
+from .block import block_container_layout, block_level_layout
+from .float import float_layout
 from .min_max import handle_min_max_height, handle_min_max_width
 from .percentages import resolve_percentages
 from .preferred import max_content_width, min_content_width
@@ -548,6 +549,24 @@ def make_page(context, root_box, page_type, resume_at, page_number,
     page_is_empty = True
     adjoining_margins = []
     positioned_boxes = []  # Mixed absolute and fixed
+    out_of_flow_boxes = []
+    broken_out_of_flow = []
+    for box, containing_block, skip_stack in context.broken_out_of_flow:
+        box.position_y = 0
+        if box.is_floated():
+            out_of_flow_box, out_of_flow_resume_at = float_layout(
+                context, box, containing_block, positioned_boxes,
+                positioned_boxes, 0, skip_stack)
+        else:
+            assert box.is_absolutely_positioned()
+            out_of_flow_box, out_of_flow_resume_at = absolute_box_layout(
+                context, box, containing_block, positioned_boxes, 0,
+                skip_stack)
+        out_of_flow_boxes.append(out_of_flow_box)
+        if out_of_flow_resume_at:
+            broken_out_of_flow.append(
+                (box, containing_block, out_of_flow_resume_at))
+    context.broken_out_of_flow = broken_out_of_flow
     root_box, resume_at, next_page, _, _ = block_level_layout(
         context, root_box, page_content_bottom, resume_at,
         initial_containing_block, page_is_empty, positioned_boxes,
@@ -558,7 +577,16 @@ def make_page(context, root_box, page_type, resume_at, page_number,
         placeholder._box for placeholder in positioned_boxes
         if placeholder._box.style['position'] == 'fixed']
     for absolute_box in positioned_boxes:
-        absolute_layout(context, absolute_box, page, positioned_boxes)
+        absolute_layout(
+            context, absolute_box, page, positioned_boxes, bottom_space=0,
+            skip_stack=None)
+
+    footnote_area = build.create_anonymous_boxes(footnote_area.deepcopy())
+    footnote_area, _, _, _, _ = block_level_layout(
+        context, footnote_area, -float('inf'), None, footnote_area.page,
+        True, [], [], [], False)
+    footnote_area.translate(dy=-footnote_area.margin_height())
+
     context.finish_block_formatting_context(root_box)
 
     page.children = [root_box]
@@ -739,8 +767,8 @@ def remake_page(index, context, root_box, html):
     # make_page wants a page_number of index + 1
     page_number = index + 1
     page, resume_at, next_page = make_page(
-        context, root_box, page_type, initial_resume_at,
-        page_number, page_state)
+        context, root_box, page_type, initial_resume_at, page_number,
+        page_state)
     assert next_page
     if blank:
         next_page['page'] = initial_next_page['page']
