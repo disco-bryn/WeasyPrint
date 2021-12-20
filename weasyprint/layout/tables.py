@@ -216,7 +216,27 @@ def table_layout(context, table, max_position_y, skip_stack, containing_block,
                         for child in cell.children:
                             child.translate(dy=vertical_align_shift)
 
-            next_position_y = row.position_y + row.height + border_spacing_y
+            next_position_y = row.position_y + row.height
+            if resume_at is None:
+                next_position_y += border_spacing_y
+
+            # Break if one cell was broken
+            break_cell = False
+            if resume_at:
+                values, = list(resume_at.values())
+                if len(row.children) == len(values):
+                    for cell_resume_at in values.values():
+                        if cell_resume_at != {0: None}:
+                            break_cell = True
+                            break
+                    else:
+                        # No cell was displayed, give up row
+                        next_position_y = float('inf')
+                        page_is_empty = False
+                        resume_at = None
+                else:
+                    break_cell = True
+
             # Break if this row overflows the page, unless there is no
             # other content on the page.
             if next_position_y > max_position_y and not page_is_empty:
@@ -241,6 +261,13 @@ def table_layout(context, table, max_position_y, skip_stack, containing_block,
             position_y = next_position_y
             new_group_children.append(row)
             page_is_empty = False
+            skip_stack = None
+
+            if break_cell and table.style['border_collapse'] == 'collapse':
+                table.skip_cell_border_bottom = True
+
+            if break_cell or resume_at:
+                break
 
         # Do not keep the row group if we made a page break
         # before any of its rows or with 'avoid'
