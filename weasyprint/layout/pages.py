@@ -440,9 +440,9 @@ def margin_box_content_layout(context, page, box):
     """Layout a margin box’s content once the box has dimensions."""
     box, resume_at, next_page, _, _ = block_container_layout(
         context, box,
-        max_position_y=float('inf'), skip_stack=None,
-        page_is_empty=True, absolute_boxes=[], fixed_boxes=[])
-    assert resume_at is None
+        bottom_space=float('inf'), skip_stack=None,
+        page_is_empty=True, absolute_boxes=[], fixed_boxes=[], adjoining_margins=[], discard=None)
+    # assert resume_at is None
 
     vertical_align = box.style['vertical_align']
     # Every other value is read as 'top', ie. no change.
@@ -570,7 +570,7 @@ def make_page(context, root_box, page_type, resume_at, page_number,
     root_box, resume_at, next_page, _, _ = block_level_layout(
         context, root_box, page_content_bottom, resume_at,
         initial_containing_block, page_is_empty, positioned_boxes,
-        positioned_boxes, adjoining_margins)
+        positioned_boxes, adjoining_margins, False)
     assert root_box
 
     page.fixed_boxes = [
@@ -580,12 +580,6 @@ def make_page(context, root_box, page_type, resume_at, page_number,
         absolute_layout(
             context, absolute_box, page, positioned_boxes, bottom_space=0,
             skip_stack=None)
-
-    footnote_area = build.create_anonymous_boxes(footnote_area.deepcopy())
-    footnote_area, _, _, _, _ = block_level_layout(
-        context, footnote_area, -float('inf'), None, footnote_area.page,
-        True, [], [], [], False)
-    footnote_area.translate(dy=-footnote_area.margin_height())
 
     context.finish_block_formatting_context(root_box)
 

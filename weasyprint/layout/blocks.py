@@ -22,7 +22,7 @@ from .percentages import resolve_percentages, resolve_position_percentages
 from .tables import table_layout, table_wrapper_width
 
 
-def block_level_layout(context, box, max_position_y, skip_stack,
+def block_level_layout(context, box, bottom_space, skip_stack,
                        containing_block, page_is_empty, absolute_boxes,
                        fixed_boxes, adjoining_margins):
     """Lay out the block-level ``box``.
@@ -59,21 +59,21 @@ def block_level_layout(context, box, max_position_y, skip_stack,
             adjoining_margins = []
 
     return block_level_layout_switch(
-        context, box, max_position_y, skip_stack, containing_block,
+        context, box, bottom_space, skip_stack, containing_block,
         page_is_empty, absolute_boxes, fixed_boxes, adjoining_margins)
 
 
-def block_level_layout_switch(context, box, max_position_y, skip_stack,
+def block_level_layout_switch(context, box, bottom_space, skip_stack,
                               containing_block, page_is_empty, absolute_boxes,
                               fixed_boxes, adjoining_margins):
     """Call the layout function corresponding to the ``box`` type."""
     if isinstance(box, boxes.TableBox):
         return table_layout(
-            context, box, max_position_y, skip_stack, containing_block,
+            context, box, bottom_space, skip_stack, containing_block,
             page_is_empty, absolute_boxes, fixed_boxes)
     elif isinstance(box, boxes.BlockBox):
         return block_box_layout(
-            context, box, max_position_y, skip_stack, containing_block,
+            context, box, bottom_space, skip_stack, containing_block,
             page_is_empty, absolute_boxes, fixed_boxes, adjoining_margins)
     elif isinstance(box, boxes.BlockReplacedBox):
         box = block_replaced_box_layout(box, containing_block)
@@ -88,20 +88,20 @@ def block_level_layout_switch(context, box, max_position_y, skip_stack,
         return box, resume_at, next_page, adjoining_margins, collapsing_through
     elif isinstance(box, boxes.FlexBox):
         return flex_layout(
-            context, box, max_position_y, skip_stack, containing_block,
+            context, box, bottom_space, skip_stack, containing_block,
             page_is_empty, absolute_boxes, fixed_boxes)
     else:  # pragma: no cover
         raise TypeError('Layout for %s not handled yet' % type(box).__name__)
 
 
-def block_box_layout(context, box, max_position_y, skip_stack,
+def block_box_layout(context, box, bottom_space, skip_stack,
                      containing_block, page_is_empty, absolute_boxes,
                      fixed_boxes, adjoining_margins):
     """Lay out the block ``box``."""
     if (box.style['column_width'] != 'auto' or
             box.style['column_count'] != 'auto'):
         result = columns_layout(
-            context, box, max_position_y, skip_stack, containing_block,
+            context, box, bottom_space, skip_stack, containing_block,
             page_is_empty, absolute_boxes, fixed_boxes, adjoining_margins)
 
         resume_at = result[1]
@@ -112,9 +112,9 @@ def block_box_layout(context, box, max_position_y, skip_stack,
                 new_box.margin_bottom + new_box.padding_bottom +
                 new_box.border_bottom_width)
             if bottom_spacing:
-                max_position_y -= bottom_spacing
+                bottom_space -= bottom_spacing
                 result = columns_layout(
-                    context, box, max_position_y, skip_stack,
+                    context, box, bottom_space, skip_stack,
                     containing_block, page_is_empty, absolute_boxes,
                     fixed_boxes, adjoining_margins)
 
@@ -126,7 +126,7 @@ def block_box_layout(context, box, max_position_y, skip_stack,
 
     new_box, resume_at, next_page, adjoining_margins, collapsing_through = \
         block_container_layout(
-            context, box, max_position_y, skip_stack, page_is_empty,
+            context, box, bottom_space, skip_stack, page_is_empty,
             absolute_boxes, fixed_boxes, adjoining_margins)
     if new_box and new_box.is_table_wrapper:
         # Don't collide with floats
@@ -251,7 +251,7 @@ def relative_positioning(box, containing_block):
             relative_positioning(child, containing_block)
 
 
-def block_container_layout(context, box, max_position_y, skip_stack,
+def block_container_layout(context, box, bottom_space, skip_stack,
                            page_is_empty, absolute_boxes, fixed_boxes,
                            adjoining_margins=None):
     """Set the ``box`` height."""
@@ -261,7 +261,7 @@ def block_container_layout(context, box, max_position_y, skip_stack,
 
     # We have to work around floating point rounding errors here.
     # The 1e-9 value comes from PEP 485.
-    allowed_max_position_y = max_position_y * (1 + 1e-9)
+    allowed_max_position_y = bottom_space * (1 + 1e-9)
 
     # See http://www.w3.org/TR/CSS21/visuren.html#block-formatting
     if not isinstance(box, boxes.BlockBox):
@@ -276,7 +276,7 @@ def block_container_layout(context, box, max_position_y, skip_stack,
         adjoining_margins = []
 
     if box.style['box_decoration_break'] == 'clone':
-        max_position_y -= (
+        bottom_space -= (
             box.padding_bottom + box.border_bottom_width +
             box.margin_bottom)
 
@@ -366,7 +366,7 @@ def block_container_layout(context, box, max_position_y, skip_stack,
                 adjoining_margins = []
             new_containing_block = box
             lines_iterator = iter_line_boxes(
-                context, child, position_y, skip_stack,
+                context, child, position_y, bottom_space, skip_stack,
                 new_containing_block, absolute_boxes, fixed_boxes,
                 first_letter_style)
             is_page_break = False
@@ -502,7 +502,7 @@ def block_container_layout(context, box, max_position_y, skip_stack,
                 child.first_letter_style = first_letter_style
             (new_child, resume_at, next_page, next_adjoining_margins,
                 collapsing_through) = block_level_layout(
-                    context, child, max_position_y, skip_stack,
+                    context, child, bottom_space, skip_stack,
                     new_containing_block, page_is_empty_with_no_children,
                     absolute_boxes, fixed_boxes, adjoining_margins)
             skip_stack = None
@@ -672,7 +672,7 @@ def block_container_layout(context, box, max_position_y, skip_stack,
         # Make the box fill the blank space at the bottom of the page
         # https://www.w3.org/TR/css-break-3/#box-splitting
         new_box.height = (
-            max_position_y - new_box.position_y -
+            bottom_space - new_box.position_y -
             (new_box.margin_height() - new_box.height))
         if box.style['box_decoration_break'] == 'clone':
             new_box.height += (

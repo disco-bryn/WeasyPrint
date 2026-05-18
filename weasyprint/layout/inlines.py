@@ -25,7 +25,7 @@ from .preferred import (
 from .tables import find_in_flow_baseline, table_wrapper_width
 
 
-def iter_line_boxes(context, box, position_y, skip_stack, containing_block,
+def iter_line_boxes(context, box, position_y, bottom_space, skip_stack, containing_block,
                     absolute_boxes, fixed_boxes, first_letter_style):
     """Return an iterator of ``(line, resume_at)``.
 
@@ -49,7 +49,7 @@ def iter_line_boxes(context, box, position_y, skip_stack, containing_block,
         box.text_indent = 0
     while 1:
         line, resume_at = get_next_linebox(
-            context, box, position_y, skip_stack, containing_block,
+            context, box, position_y, bottom_space, skip_stack, containing_block,
             absolute_boxes, fixed_boxes, first_letter_style)
         if line:
             position_y = line.position_y + line.height
@@ -63,7 +63,7 @@ def iter_line_boxes(context, box, position_y, skip_stack, containing_block,
         first_letter_style = None
 
 
-def get_next_linebox(context, linebox, position_y, skip_stack,
+def get_next_linebox(context, linebox, position_y, bottom_space, skip_stack,
                      containing_block, absolute_boxes, fixed_boxes,
                      first_letter_style):
     """Return ``(line, resume_at)``."""
@@ -103,7 +103,7 @@ def get_next_linebox(context, linebox, position_y, skip_stack,
 
         (line, resume_at, preserved_line_break, first_letter,
          last_letter, float_width) = split_inline_box(
-             context, linebox, position_x, max_x, skip_stack, containing_block,
+             context, linebox, position_x, max_x, bottom_space, skip_stack, containing_block,
              line_absolutes, line_fixed, line_placeholders, waiting_floats,
              line_children=[])
         linebox.width, linebox.height = line.width, line.height
@@ -524,7 +524,7 @@ def inline_block_box_layout(context, box, position_x, skip_stack,
     box.position_x = position_x
     box.position_y = 0
     box, _, _, _, _ = block_container_layout(
-        context, box, max_position_y=float('inf'), skip_stack=skip_stack,
+        context, box, max_position_y=float('inf'), bottom_space=None, skip_stack=skip_stack,
         page_is_empty=True, absolute_boxes=absolute_boxes,
         fixed_boxes=fixed_boxes)
     box.baseline = inline_block_baseline(box)
@@ -559,7 +559,7 @@ def inline_block_width(box, context, containing_block):
         box.width = shrink_to_fit(context, box, containing_block.width)
 
 
-def split_inline_level(context, box, position_x, max_x, skip_stack,
+def split_inline_level(context, box, position_x, max_x, bottom_space, skip_stack,
                        containing_block, absolute_boxes, fixed_boxes,
                        line_placeholders, waiting_floats, line_children):
     """Fit as much content as possible from an inline-level box in a width.
@@ -607,7 +607,7 @@ def split_inline_level(context, box, position_x, max_x, skip_stack,
             box.margin_right = 0
         (new_box, resume_at, preserved_line_break, first_letter,
          last_letter, float_widths) = split_inline_box(
-            context, box, position_x, max_x, skip_stack, containing_block,
+            context, box, position_x, max_x, bottom_space, skip_stack, containing_block,
             absolute_boxes, fixed_boxes, line_placeholders, waiting_floats,
              line_children)
     elif isinstance(box, boxes.AtomicInlineLevelBox):
@@ -640,7 +640,7 @@ def split_inline_level(context, box, position_x, max_x, skip_stack,
         float_widths)
 
 
-def split_inline_box(context, box, position_x, max_x, skip_stack,
+def split_inline_box(context, box, position_x, max_x, bottom_space, skip_stack,
                      containing_block, absolute_boxes, fixed_boxes,
                      line_placeholders, waiting_floats, line_children):
     """Same behavior as split_inline_level."""
@@ -749,7 +749,7 @@ def split_inline_box(context, box, position_x, max_x, skip_stack,
         child_waiting_floats = []
         new_child, resume_at, preserved, first, last, new_float_widths = (
             split_inline_level(
-                context, child, position_x, available_width, skip_stack,
+                context, child, position_x, available_width, bottom_space, skip_stack,
                 containing_block, absolute_boxes, fixed_boxes,
                 line_placeholders, child_waiting_floats, line_children))
         if last_child and right_spacing and resume_at is None:
@@ -761,7 +761,7 @@ def split_inline_box(context, box, position_x, max_x, skip_stack,
                 available_width -= right_spacing
             new_child, resume_at, preserved, first, last, new_float_widths = (
                 split_inline_level(
-                    context, child, position_x, available_width, skip_stack,
+                    context, child, position_x, available_width, bottom_space, skip_stack,
                     containing_block, absolute_boxes, fixed_boxes,
                     line_placeholders, child_waiting_floats, line_children))
 
@@ -835,7 +835,7 @@ def split_inline_box(context, box, position_x, max_x, skip_stack,
                             max_x = child.position_x + child.margin_width() - 1
                             child_new_child, child_resume_at, _, _, _, _ = (
                                 split_inline_level(
-                                    context, child, child.position_x, max_x,
+                                    context, child, child.position_x, max_x, bottom_space,
                                     None, box, absolute_boxes, fixed_boxes,
                                     line_placeholders, waiting_floats,
                                     line_children))

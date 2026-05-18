@@ -198,6 +198,7 @@ INITIAL_VALUES = {
     # Overflow Module 3 (WD): https://www.w3.org/TR/css-overflow-3/
     'overflow': 'visible',
     'text_overflow': 'clip',
+    'block_ellipsis': 'none',
 
     # Proprietary
     'anchor': None,  # computed value of 'none'

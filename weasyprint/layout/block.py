@@ -8,14 +8,14 @@
 
 from ..formatting_structure import boxes
 from .absolute import AbsolutePlaceholder, absolute_layout
-from .column import columns_layout
+from .columns import columns_layout
 from .flex import flex_layout
 from .float import avoid_collisions, float_layout, get_clearance
-from .inline import iter_line_boxes
+from .inlines import iter_line_boxes
 from .min_max import handle_min_max_width
-from .percent import resolve_percentages, resolve_position_percentages
-from .replaced import block_replaced_box_layout
-from .table import table_layout, table_wrapper_width
+from .percentages import resolve_percentages, resolve_position_percentages
+from .replaced import replacedbox_layout
+from .tables import table_layout, table_wrapper_width
 
 
 def block_level_layout(context, box, bottom_space, skip_stack,
@@ -67,7 +67,7 @@ def block_level_layout_switch(context, box, bottom_space, skip_stack,
             page_is_empty, absolute_boxes, fixed_boxes, adjoining_margins,
             discard)
     elif isinstance(box, boxes.BlockReplacedBox):
-        return block_replaced_box_layout(context, box, containing_block)
+        return replacedbox_layout(box)
     elif isinstance(box, boxes.FlexBox):
         return flex_layout(
             context, box, bottom_space, skip_stack, containing_block,
@@ -289,6 +289,7 @@ def _linebox_layout(context, box, index, child, new_children, page_is_empty,
     resume_at = None
 
     assert len(box.children) == 1, 'line box with siblings before layout'
+    context.page_bottom = 0
 
     if adjoining_margins:
         position_y += collapse_margin(adjoining_margins)
@@ -333,35 +334,13 @@ def _linebox_layout(context, box, index, child, new_children, page_is_empty,
             line.translate(0, -box.margin_top)
             box.margin_top = 0
 
-        if context.footnotes:
-            break_linebox = False
-            footnotes = (
-                descendant.footnote for descendant in line.descendants()
-                if descendant.footnote in context.footnotes)
-            for footnote in footnotes:
-                context.layout_footnote(footnote)
-                overflow = context.reported_footnotes or (
-                    new_position_y + offset_y >
-                    context.page_bottom - bottom_space)
-                if overflow:
-                    context.report_footnote(footnote)
-                    if footnote.style['footnote_policy'] == 'line':
-                        abort, stop, resume_at = _break_line(
-                            box, new_children, lines_iterator, page_is_empty,
-                            index, skip_stack, resume_at)
-                        break_linebox = True
-                    elif footnote.style['footnote_policy'] == 'block':
-                        abort = break_linebox = True
-                    break
-            if break_linebox:
-                break
 
         new_children.append(line)
         position_y = new_position_y
         skip_stack = resume_at
 
         # Break box if we reached max-lines
-        if box.style['max_lines'] != 'none':
+        if 'max_lines' in box.style and box.style.get('max_lines') != 'none':
             if i >= box.style['max_lines'] - 1:
                 line.block_ellipsis = box.style['block_ellipsis']
                 break
@@ -562,9 +541,7 @@ def block_container_layout(context, box, bottom_space, skip_stack,
         context.create_block_formatting_context()
 
     is_start = skip_stack is None
-    box.remove_decoration(start=not is_start, end=False)
 
-    discard |= box.style['continue'] == 'discard'
     draw_bottom_decoration = (
         discard or box.style['box_decoration_break'] == 'clone')
 
@@ -651,7 +628,7 @@ def block_container_layout(context, box, bottom_space, skip_stack,
         resume_at = None
 
     box_is_fragmented = resume_at is not None
-    if box.style['continue'] == 'discard':
+    if 'continue' in box.style and box.style['continue'] == 'discard':
         resume_at = None
 
     if (box_is_fragmented and
@@ -699,8 +676,6 @@ def block_container_layout(context, box, bottom_space, skip_stack,
             last_child.block_ellipsis = box.style['block_ellipsis']
 
     new_box = box.copy_with_children(new_children)
-    new_box.remove_decoration(
-        start=not is_start, end=box_is_fragmented and not discard)
 
     # TODO: See corner cases in
     # http://www.w3.org/TR/CSS21/visudet.html#normal-block

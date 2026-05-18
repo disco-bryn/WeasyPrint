@@ -19,6 +19,7 @@
 """
 
 from collections import defaultdict
+from math import inf
 
 from ..formatting_structure import boxes
 from ..logger import PROGRESS_LOGGER
@@ -203,6 +204,8 @@ class LayoutContext(object):
             lambda: defaultdict(lambda: list()))
         self.current_page = None
         self.forced_break = False
+        self.broken_out_of_flow = {}
+        self.page_bottom = None
 
         # Cache
         self.strut_layouts = {}
